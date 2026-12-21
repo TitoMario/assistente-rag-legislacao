@@ -52,7 +52,7 @@ if pergunta := st.chat_input("Ex.: Quantos dias de férias tenho direito por ano
     with st.chat_message("assistant"):
         with st.spinner("A pesquisar nos documentos e a redigir a resposta..."):
             try:
-                resultado = responder_pergunta(pergunta, top_k=top_k)
+                resultado = responder_pergunta(pergunta, historico=st.session_state.mensagens[:-1])
                 resposta_texto = resultado["resposta"]
                 fontes = resultado["fontes"]
 

@@ -13,8 +13,48 @@ INSTRUCAO_SISTEMA = (
     "Não inventes artigos, prazos ou valores."
 )
 
-def responder_pergunta(pergunta: str, top_k: int = 5) -> dict:
-    trechos = buscar_trechos_relevantes(pergunta, top_k=top_k)
+
+def reescrever_pergunta(ai_client, pergunta: str, historico: list[dict]) -> str:
+    """
+    Reescreve perguntas de seguimento usando o histórico recente do chat
+    para que a busca híbrida encontre o contexto correto.
+    """
+    if not historico:
+        return pergunta
+
+    # Usa apenas as últimas 4 mensagens para não poluir o prompt
+    recentes = historico[-4:]
+    texto_historico = "\n".join(
+        f"{m['role'].capitalize()}: {m['content']}" for m in recentes
+    )
+
+    prompt = (
+        "Com base no histórico da conversa abaixo, reescreve a última pergunta do utilizador "
+        "de forma a torná-la totalmente autónoma e clara para uma pesquisa em base de dados de legislação. "
+        "Mantém o idioma (português) e os termos jurídicos. Não respondas à pergunta; devolve apenas a pergunta reescrita.\n\n"
+        f"Histórico:\n{texto_historico}\n\n"
+        f"Última pergunta: {pergunta}\n\n"
+        "Pergunta reescrita:"
+    )
+
+    try:
+        resposta = ai_client.models.generate_content(
+            model="gemini-3.5-flash-lite",
+            contents=prompt,
+        )
+        reescrita = (resposta.text or "").strip()
+        return reescrita if reescrita else pergunta
+    except Exception:
+        return pergunta
+
+
+def responder_pergunta(pergunta: str, historico: list[dict] = None) -> dict:
+    # 1. Criar o cliente usando a função auxiliar já importada
+    ai_client = obter_cliente_genai()
+
+    # 2. Reescrever a pergunta (se houver histórico) e fazer a busca híbrida
+    pergunta_busca = reescrever_pergunta(ai_client, pergunta, historico or [])
+    trechos = buscar_trechos_relevantes(pergunta_busca, top_k=5)
 
     if not trechos:
         return {
@@ -37,25 +77,15 @@ def responder_pergunta(pergunta: str, top_k: int = 5) -> dict:
         f"Responde de forma clara, objetiva e fundamentada."
     )
 
-    ai_client = obter_cliente_genai()
-    resposta = ai_client.models.generate_content(
-        model="gemini-3.5-flash-lite",
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            system_instruction=INSTRUCAO_SISTEMA,
-            temperature=0.2,
-        ),
+    config = types.GenerateContentConfig(
+        system_instruction=INSTRUCAO_SISTEMA,
+        temperature=0.2,
     )
 
-    return {
-        "resposta": resposta.text,
-        "fontes": trechos,
-    }
-    
-    # ... dentro da sua função de geração da resposta:
+    # 3. Gerar resposta com retry automático contra erro 503
     for tentativa in range(3):
         try:
-            resposta = client.models.generate_content(
+            resposta = ai_client.models.generate_content(
                 model="gemini-3.5-flash-lite",
                 contents=prompt,
                 config=config,
@@ -66,3 +96,8 @@ def responder_pergunta(pergunta: str, top_k: int = 5) -> dict:
                 time.sleep(3)
             else:
                 raise e
+
+    return {
+        "resposta": resposta.text,
+        "fontes": trechos,
+    }

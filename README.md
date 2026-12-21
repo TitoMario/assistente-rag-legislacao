@@ -6,6 +6,8 @@ O sistema combina extração de texto normal e OCR multimodal, base de dados vet
 
 ## Funcionalidades Principais
 
+- **Busca Híbrida (Semântica + Palavra-chave):** combina embeddings vetoriais (`ChromaDB`) com **BM25** através de *Reciprocal Rank Fusion (RRF)*, garantindo precisão tanto em perguntas conceituais como em números de artigos e termos exatos.
+- **Memória de Conversa (*Query Rewriting*):** reescreve automaticamente perguntas de seguimento com base no histórico do chat antes da pesquisa vetorial.
 - **Processamento em Duplo Modo:**
   - **Extração Normal (`pypdf`):** leitura rápida para PDFs com texto selecionável.
   - **Automático / OCR (`Gemini`):** deteção automática de PDFs digitalizados (imagem) com transcrição via `gemini-3.5-flash-lite`.
@@ -13,6 +15,7 @@ O sistema combina extração de texto normal e OCR multimodal, base de dados vet
 - **Resiliência Automática:** mecanismo de *retry* para picos temporários de procura da API (`429` e `503`).
 - **Interface Web Multipágina:** chat interativo com exibição dos trechos consultados e painel dedicado para upload, listagem e remoção de documentos.
 - **Citações e Anti-alucinação:** instruções de sistema rigorosas que obrigam o modelo a responder exclusivamente com base nos trechos recuperados.
+- **rank-bm25** — Busca lexical (palavra-chave) para a arquitetura híbrida
 
 ## Stack Tecnológica
 
