@@ -1,0 +1,20 @@
+# Ambiente virtual e cache Python
+venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Variáveis de ambiente e segredos
+.env
+
+# Dados locais, PDFs privados e base vetorial ChromaDB
+data/chroma_db/
+data/documentos/*
+!data/documentos/.gitkeep
+
+# Ficheiros do sistema operativo e editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
