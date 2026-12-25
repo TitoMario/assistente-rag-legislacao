@@ -62,22 +62,37 @@ def extrair_texto_com_ocr_gemini(caminho_pdf: str, ai_client) -> list[tuple[int,
         pdf_bytes = f.read()
 
     prompt_ocr = (
-        "Transcreve fielmente todo o texto visível deste documento PDF em português. "
-        "Separa cada página exatamente com o marcador '---PAGINA X---' (onde X é o número da página, começando em 1). "
-        "Não resumas, não comentes e não omitas artigos ou parágrafos."
+        "Faz a leitura OCR (reconhecimento ótico de caracteres) deste documento PDF oficial em português. "
+        "Extrai o texto de cada página mantendo os artigos e parágrafos legíveis. "
+        "Inicia cada página com o marcador exatamente neste formato: ---PAGINA X--- (onde X é o número da página, começando em 1)."
     )
 
-    resposta = ai_client.models.generate_content(
-        model=MODELO_OCR,
-        contents=[
-            types.Part.from_bytes(data=pdf_bytes, mime_type="application/pdf"),
-            prompt_ocr,
-        ],
-    )
+    resposta = None
+    for tentativa in range(3):
+        try:
+            resposta = ai_client.models.generate_content(
+                model=MODELO_OCR,
+                contents=[
+                    types.Part.from_bytes(data=pdf_bytes, mime_type="application/pdf"),
+                    prompt_ocr,
+                ],
+                config=types.GenerateContentConfig(temperature=0.0),
+            )
+            break
+        except Exception as e:
+            if ("503" in str(e) or "429" in str(e)) and tentativa < 2:
+                time.sleep(10)
+            else:
+                raise RuntimeError(f"Falha na chamada de OCR do Gemini: {e}") from e
 
-    texto_completo = resposta.text or ""
-    if not texto_completo.strip():
-        return []
+    texto_completo = (getattr(resposta, "text", None) or "").strip()
+
+    if not texto_completo:
+        # Mostra o motivo exato se o Gemini devolver vazio (ex.: RECITATION, MAX_TOKENS, SAFETY)
+        motivo = "resposta vazia"
+        if getattr(resposta, "candidates", None):
+            motivo = f"finish_reason={resposta.candidates[0].finish_reason}"
+        raise RuntimeError(f"O Gemini devolveu OCR vazio ({motivo}).")
 
     paginas = []
     blocos_pagina = texto_completo.split("---PAGINA ")
