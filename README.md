@@ -23,7 +23,6 @@ Assistente jurídico e documental inteligente construído com **Python**, **Stre
 ---
 
 ## Arquitetura do Projeto
-
 assistente-rag-legislacao/
 ├── app.py                   # Interface principal do chat RAG
 ├── pages/
