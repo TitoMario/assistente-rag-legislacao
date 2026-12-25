@@ -56,60 +56,27 @@ def dividir_texto(texto: str, tamanho: int = 2500, sobreposicao: int = 300) -> l
     return chunks
 
 
-def extrair_texto_com_ocr_gemini(caminho_pdf: str, ai_client) -> list[tuple[int, str]]:
-    """Envia o PDF digitalizado para o Gemini e devolve o texto transcrito por página."""
-    with open(caminho_pdf, "rb") as f:
-        pdf_bytes = f.read()
-
-    prompt_ocr = (
-        "Faz a leitura OCR (reconhecimento ótico de caracteres) deste documento PDF oficial em português. "
-        "Extrai o texto de cada página mantendo os artigos e parágrafos legíveis. "
-        "Inicia cada página com o marcador exatamente neste formato: ---PAGINA X--- (onde X é o número da página, começando em 1)."
-    )
-
-    resposta = None
-    for tentativa in range(3):
-        try:
-            resposta = ai_client.models.generate_content(
-                model=MODELO_OCR,
-                contents=[
-                    types.Part.from_bytes(data=pdf_bytes, mime_type="application/pdf"),
-                    prompt_ocr,
-                ],
-                config=types.GenerateContentConfig(temperature=0.0),
-            )
-            break
-        except Exception as e:
-            if ("503" in str(e) or "429" in str(e)) and tentativa < 2:
-                time.sleep(10)
-            else:
-                raise RuntimeError(f"Falha na chamada de OCR do Gemini: {e}") from e
-
-    texto_completo = (getattr(resposta, "text", None) or "").strip()
-
-    if not texto_completo:
-        # Mostra o motivo exato se o Gemini devolver vazio (ex.: RECITATION, MAX_TOKENS, SAFETY)
-        motivo = "resposta vazia"
-        if getattr(resposta, "candidates", None):
-            motivo = f"finish_reason={resposta.candidates[0].finish_reason}"
-        raise RuntimeError(f"O Gemini devolveu OCR vazio ({motivo}).")
-
+def extrair_texto_com_ocr_gemini(caminho_pdf: str, ai_client=None) -> list[tuple[int, str]]:
+    """
+    Faz OCR local (Tesseract em português) página a página.
+    Evita o bloqueio FinishReason.RECITATION do Gemini em leis públicas.
+    """
+    pdf = pdfium.PdfDocument(caminho_pdf)
     paginas = []
-    blocos_pagina = texto_completo.split("---PAGINA ")
-    for parte in blocos_pagina:
-        parte = parte.strip()
-        if not parte:
-            continue
-        if "---" in parte:
-            cabecalho, conteudo = parte.split("---", 1)
-            try:
-                num_pag = int(cabecalho.strip())
-            except ValueError:
-                num_pag = len(paginas) + 1
-            if conteudo.strip():
-                paginas.append((num_pag, conteudo.strip()))
-        else:
-            paginas.append((len(paginas) + 1, parte))
+
+    for i in range(len(pdf)):
+        pagina = pdf[i]
+        # Renderiza a página com boa resolução (escala 2 = ~144-200 DPI)
+        bitmap = pagina.render(scale=2)
+        imagem = bitmap.to_pil()
+
+        # Extrai o texto em português
+        texto = pytesseract.image_to_string(imagem, lang="por").strip()
+        if texto:
+            paginas.append((i + 1, texto))
+
+    if not paginas:
+        raise RuntimeError("O OCR local não conseguiu extrair texto deste PDF.")
 
     return paginas
 
