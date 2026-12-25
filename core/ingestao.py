@@ -44,7 +44,7 @@ def formatar_vetor_pg(vetor: list[float]) -> str:
     return "[" + ",".join(f"{x:.6f}" for x in vetor) + "]"
 
 
-def dividir_texto(texto: str, tamanho: int = 1000, sobreposicao: int = 150) -> list[str]:
+def dividir_texto(texto: str, tamanho: int = 2500, sobreposicao: int = 300) -> list[str]:
     chunks = []
     inicio = 0
     while inicio < len(texto):
@@ -100,7 +100,11 @@ def extrair_texto_com_ocr_gemini(caminho_pdf: str, ai_client) -> list[tuple[int,
 
 
 def gerar_embeddings_em_lote(ai_client, textos: list[str], tamanho_lote: int = 100) -> list[list[float]]:
-    """Gera embeddings em lotes para evitar erro 429 (limite de 100 pedidos/minuto)."""
+    """
+    Gera embeddings em lotes.
+    - Para limite por minuto (429 temporário): aguarda 40s e tenta novamente.
+    - Para limite diário (PerDay): para imediatamente com mensagem clara.
+    """
     todos_vetores = []
 
     for i in range(0, len(textos), tamanho_lote):
@@ -116,7 +120,13 @@ def gerar_embeddings_em_lote(ai_client, textos: list[str], tamanho_lote: int = 1
                     todos_vetores.append(emb.values)
                 break
             except Exception as e:
-                if "429" in str(e) or "RESOURCE_EXHAUSTED" in str(e):
+                erro_str = str(e)
+                if "PerDay" in erro_str or "per day" in erro_str.lower():
+                    raise RuntimeError(
+                        "Limite diário gratuito da API de embeddings do Gemini atingido (1.000 pedidos/dia). "
+                        "Aguarde a renovação da cota ou utilize uma nova GEMINI_API_KEY."
+                    ) from e
+                if "429" in erro_str or "RESOURCE_EXHAUSTED" in erro_str:
                     if tentativa < 2:
                         time.sleep(40)
                     else:
