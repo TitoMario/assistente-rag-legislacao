@@ -21,22 +21,21 @@ Assistente jurídico e documental inteligente construído com **Python**, **Stre
   - Deploy contínuo no **Streamlit Cloud** com persistência garantida no **Supabase** (sem dependência de bases locais como ChromaDB).
 
 ---
-
 ## Arquitetura do Projeto
+
+```text
 assistente-rag-legislacao/
-├── app.py                   # Interface principal do chat RAG
+├── app.py                  # Interface principal do chat RAG
 ├── pages/
-│   └── 1_Documentos.py      # Upload, indexação (com/sem OCR) e remoção de PDFs
+│   └── 1_Documentos.py     # Upload, indexação (com/sem OCR) e remoção de PDFs
 ├── core/
-│   ├── ingestao.py          # Leitura de PDF, OCR Gemini, embeddings em lote e escrita no Supabase
-│   ├── busca_vetorial.py    # Busca híbrida (pgvector + BM25 + RRF)
-│   └── gerador_rag.py       # Reescrita de pergunta, prompt jurídico e geração de respostas
-├── requirements.txt         # Dependências Python
-├── .env                     # Variáveis locais (não versionado)
-└── README.md                # Documentação do projeto
-
----
-
+│   ├── ingestao.py         # Leitura de PDF, OCR Gemini, embeddings em lote e escrita no Supabase
+│   ├── busca_vetorial.py   # Busca híbrida (pgvector + BM25 + RRF)
+│   └── gerador_rag.py      # Reescrita de pergunta, prompt jurídico e geração de respostas
+├── requirements.txt        # Dependências Python
+├── .env                    # Variáveis locais (não versionado)
+└── README.md               # Documentação do projeto
+```
 ## Tecnologias Utilizadas
 
 - **Interface & Deploy:** Streamlit / Streamlit Cloud
