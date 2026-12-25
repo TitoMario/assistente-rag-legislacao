@@ -6,6 +6,8 @@ from google.genai import types
 import psycopg2
 from psycopg2.extras import execute_values
 from dotenv import load_dotenv
+import pypdfium2 as pdfium
+import pytesseract
 
 load_dotenv(override=True)
 
