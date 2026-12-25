@@ -65,4 +65,4 @@ CREATE INDEX IF NOT EXISTS idx_legislacao_fonte ON legislacao_docs (fonte);
 
 ## Documentação Completa
 
-Podes descarregar a documentação técnica detalhada aqui: [Documentação Técnica (PDF)](docs/documentacao_assistente_rag_legislacao.pdf)  data/documentos/Documentação_Técnica - Assistente_RAG_de_Legislação_Angolana.pdf
+Podes descarregar a documentação técnica detalhada aqui: [Documentação Técnica (PDF)](data/documentos/Documentação%20Técnica%20-%20Assistente%20RAG%20de%20Legislação%20Angolana.pdf)
