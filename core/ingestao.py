@@ -99,18 +99,17 @@ def extrair_texto_com_ocr_gemini(caminho_pdf: str, ai_client) -> list[tuple[int,
     return paginas
 
 
-def gerar_embeddings_em_lote(ai_client, textos: list[str], tamanho_lote: int = 100) -> list[list[float]]:
+def gerar_embeddings_em_lote(ai_client, textos: list[str], tamanho_lote: int = 20) -> list[list[float]]:
     """
-    Gera embeddings em lotes.
-    - Para limite por minuto (429 temporário): aguarda 40s e tenta novamente.
-    - Para limite diário (PerDay): para imediatamente com mensagem clara.
+    Gera embeddings em lotes pequenos para respeitar o limite de 30.000 tokens/minuto
+    do plano gratuito do Gemini.
     """
     todos_vetores = []
 
     for i in range(0, len(textos), tamanho_lote):
         lote = textos[i : i + tamanho_lote]
 
-        for tentativa in range(3):
+        for tentativa in range(5):
             try:
                 resposta = ai_client.models.embed_content(
                     model=MODELO_EMBEDDING,
@@ -127,18 +126,18 @@ def gerar_embeddings_em_lote(ai_client, textos: list[str], tamanho_lote: int = 1
                         "Aguarde a renovação da cota ou utilize uma nova GEMINI_API_KEY."
                     ) from e
                 if "429" in erro_str or "RESOURCE_EXHAUSTED" in erro_str:
-                    if tentativa < 2:
-                        time.sleep(40)
+                    if tentativa < 4:
+                        time.sleep(65)  # aguarda renovação da janela de 1 minuto
                     else:
                         raise e
                 else:
                     raise e
 
+        # Pausa entre lotes para não estourar os 30.000 tokens/minuto
         if i + tamanho_lote < len(textos):
-            time.sleep(1)
+            time.sleep(25)
 
     return todos_vetores
-
 
 def processar_pdf(caminho_pdf: str, nome_ficheiro: str, usar_ocr: bool = True) -> dict:
     """
@@ -194,7 +193,7 @@ def processar_pdf(caminho_pdf: str, nome_ficheiro: str, usar_ocr: bool = True) -
 
     # 4. Gerar embeddings em lotes e gravar no Supabase (pgvector)
     if registos:
-        embeddings = gerar_embeddings_em_lote(ai_client, documentos, tamanho_lote=100)
+        embeddings = gerar_embeddings_em_lote(ai_client, documentos, tamanho_lote=20)
         linhas_sql = [
             (r[0], r[1], r[2], r[3], formatar_vetor_pg(emb))
             for r, emb in zip(registos, embeddings)
