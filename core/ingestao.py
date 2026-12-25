@@ -99,7 +99,7 @@ def extrair_texto_com_ocr_gemini(caminho_pdf: str, ai_client) -> list[tuple[int,
     return paginas
 
 
-def gerar_embeddings_em_lote(ai_client, textos: list[str], tamanho_lote: int = 50) -> list[list[float]]:
+def gerar_embeddings_em_lote(ai_client, textos: list[str], tamanho_lote: int = 100) -> list[list[float]]:
     """Gera embeddings em lotes para evitar erro 429 (limite de 100 pedidos/minuto)."""
     todos_vetores = []
 
@@ -184,7 +184,7 @@ def processar_pdf(caminho_pdf: str, nome_ficheiro: str, usar_ocr: bool = True) -
 
     # 4. Gerar embeddings em lotes e gravar no Supabase (pgvector)
     if registos:
-        embeddings = gerar_embeddings_em_lote(ai_client, documentos, tamanho_lote=50)
+        embeddings = gerar_embeddings_em_lote(ai_client, documentos, tamanho_lote=100)
         linhas_sql = [
             (r[0], r[1], r[2], r[3], formatar_vetor_pg(emb))
             for r, emb in zip(registos, embeddings)
@@ -205,6 +205,7 @@ def processar_pdf(caminho_pdf: str, nome_ficheiro: str, usar_ocr: bool = True) -
                     """,
                     linhas_sql,
                     template="(%s, %s, %s, %s, %s::vector)",
+                    page_size=50,
                 )
             conn.commit()
 
