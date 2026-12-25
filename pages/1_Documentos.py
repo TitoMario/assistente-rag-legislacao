@@ -1,6 +1,6 @@
 import os
 import streamlit as st
-from core.ingestao import processar_pdf, obter_colecao
+from core.ingestao import processar_pdf, obter_conexao
 
 PASTA_DOCS = "data/documentos"
 os.makedirs(PASTA_DOCS, exist_ok=True)
@@ -8,7 +8,7 @@ os.makedirs(PASTA_DOCS, exist_ok=True)
 st.set_page_config(page_title="Documentos | Assistente RAG", page_icon="📚", layout="wide")
 
 st.title("📚 Gestão de Documentos")
-st.write("Carregue ficheiros PDF (leis, regulamentos, apostilas) para indexar na base de conhecimento vetorial.")
+st.write("Carregue ficheiros PDF (leis, regulamentos, apostilas) para indexar na base de conhecimento vetorial (Supabase).")
 
 # Seletor das 2 opções de leitura
 modo_leitura = st.radio(
@@ -68,30 +68,34 @@ st.divider()
 st.subheader("Documentos indexados na base vetorial")
 
 try:
-    colecao = obter_colecao()
-    dados = colecao.get(include=["metadatas"])
-    metadatas = dados.get("metadatas", [])
-    ids = dados.get("ids", [])
+    with obter_conexao() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT fonte, COUNT(*) AS qtd_blocos
+                FROM legislacao_docs
+                GROUP BY fonte
+                ORDER BY fonte;
+                """
+            )
+            documentos = cursor.fetchall()
 
-    if not metadatas:
+    if not documentos:
         st.info("Ainda não existem documentos indexados. Carregue um PDF acima para começar.")
     else:
-        contagem = {}
-        for meta in metadatas:
-            fonte = meta.get("fonte", "Desconhecido")
-            contagem[fonte] = contagem.get(fonte, 0) + 1
-
-        for nome_ficheiro, qtd_blocos in sorted(contagem.items()):
+        for nome_ficheiro, qtd_blocos in documentos:
             col1, col2, col3 = st.columns([4, 2, 1])
             col1.write(f"**{nome_ficheiro}**")
             col2.write(f"{qtd_blocos} trechos indexados")
             if col3.button("Remover", key=f"del_{nome_ficheiro}"):
-                ids_para_apagar = [
-                    doc_id for doc_id, meta in zip(ids, metadatas)
-                    if meta.get("fonte") == nome_ficheiro
-                ]
-                if ids_para_apagar:
-                    colecao.delete(ids=ids_para_apagar)
+                with obter_conexao() as conn:
+                    with conn.cursor() as cursor:
+                        cursor.execute(
+                            "DELETE FROM legislacao_docs WHERE fonte = %s;",
+                            (nome_ficheiro,),
+                        )
+                    conn.commit()
+
                 caminho_local = os.path.join(PASTA_DOCS, nome_ficheiro)
                 if os.path.exists(caminho_local):
                     os.remove(caminho_local)
