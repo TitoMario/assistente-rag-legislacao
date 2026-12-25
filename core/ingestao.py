@@ -3,24 +3,45 @@ import time
 from pypdf import PdfReader
 from google import genai
 from google.genai import types
-import chromadb
+import psycopg2
+from psycopg2.extras import execute_values
 from dotenv import load_dotenv
 
-load_dotenv()
+load_dotenv(override=True)
 
-CHROMA_PATH = "data/chroma_db"
-COLLECTION_NAME = "legislacao_docs"
 MODELO_EMBEDDING = "gemini-embedding-001"
 MODELO_OCR = "gemini-3.5-flash-lite"
 
 
+def _obter_segredo(nome: str) -> str | None:
+    """Lê a variável do .env/ambiente ou dos Segredos do Streamlit Cloud."""
+    valor = os.getenv(nome)
+    if valor:
+        return valor
+    try:
+        import streamlit as st
+        return st.secrets.get(nome)
+    except Exception:
+        return None
+
+
 def obter_cliente_genai():
-    return genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+    api_key = _obter_segredo("GEMINI_API_KEY")
+    if not api_key:
+        raise ValueError("GEMINI_API_KEY não encontrada no .env nem nos Segredos do Streamlit Cloud.")
+    return genai.Client(api_key=api_key)
 
 
-def obter_colecao():
-    client = chromadb.PersistentClient(path=CHROMA_PATH)
-    return client.get_or_create_collection(name=COLLECTION_NAME)
+def obter_conexao():
+    database_url = _obter_segredo("DATABASE_URL")
+    if not database_url:
+        raise ValueError("DATABASE_URL não encontrada no .env nem nos Segredos do Streamlit Cloud.")
+    return psycopg2.connect(database_url)
+
+
+def formatar_vetor_pg(vetor: list[float]) -> str:
+    """Converte a lista de floats para o formato string aceite pelo pgvector."""
+    return "[" + ",".join(f"{x:.6f}" for x in vetor) + "]"
 
 
 def dividir_texto(texto: str, tamanho: int = 1000, sobreposicao: int = 150) -> list[str]:
@@ -97,13 +118,12 @@ def gerar_embeddings_em_lote(ai_client, textos: list[str], tamanho_lote: int = 5
             except Exception as e:
                 if "429" in str(e) or "RESOURCE_EXHAUSTED" in str(e):
                     if tentativa < 2:
-                        time.sleep(40)  # aguarda a renovação da janela de 1 minuto
+                        time.sleep(40)
                     else:
                         raise e
                 else:
                     raise e
 
-        # Pequena pausa entre lotes
         if i + tamanho_lote < len(textos):
             time.sleep(1)
 
@@ -112,11 +132,10 @@ def gerar_embeddings_em_lote(ai_client, textos: list[str], tamanho_lote: int = 5
 
 def processar_pdf(caminho_pdf: str, nome_ficheiro: str, usar_ocr: bool = True) -> dict:
     """
-    Processa um PDF e guarda os vetores no ChromaDB usando embeddings em lote.
+    Processa um PDF e guarda os vetores no Supabase (pgvector) usando embeddings em lote.
     """
     reader = PdfReader(caminho_pdf)
     ai_client = obter_cliente_genai()
-    colecao = obter_colecao()
 
     # 1. Tentar extração normal com pypdf
     paginas_extraidas = []
@@ -152,25 +171,42 @@ def processar_pdf(caminho_pdf: str, nome_ficheiro: str, usar_ocr: bool = True) -
             }
 
     # 3. Preparar todos os chunks e metadados
-    ids, documentos, metadados = [], [], []
+    registos = []
+    documentos = []
     contador = 0
 
     for num_pagina, texto in paginas_extraidas:
         for bloco in dividir_texto(texto):
-            ids.append(f"{nome_ficheiro}_p{num_pagina}_c{contador}")
+            doc_id = f"{nome_ficheiro}_p{num_pagina}_c{contador}"
             documentos.append(bloco)
-            metadados.append({"fonte": nome_ficheiro, "pagina": num_pagina})
+            registos.append((doc_id, nome_ficheiro, num_pagina, bloco))
             contador += 1
 
-    # 4. Gerar embeddings em lotes e gravar no ChromaDB
-    if ids:
+    # 4. Gerar embeddings em lotes e gravar no Supabase (pgvector)
+    if registos:
         embeddings = gerar_embeddings_em_lote(ai_client, documentos, tamanho_lote=50)
-        colecao.upsert(
-            ids=ids,
-            documents=documentos,
-            metadatas=metadados,
-            embeddings=embeddings,
-        )
+        linhas_sql = [
+            (r[0], r[1], r[2], r[3], formatar_vetor_pg(emb))
+            for r, emb in zip(registos, embeddings)
+        ]
+
+        with obter_conexao() as conn:
+            with conn.cursor() as cursor:
+                execute_values(
+                    cursor,
+                    """
+                    INSERT INTO legislacao_docs (id, fonte, pagina, conteudo, embedding)
+                    VALUES %s
+                    ON CONFLICT (id) DO UPDATE SET
+                        fonte = EXCLUDED.fonte,
+                        pagina = EXCLUDED.pagina,
+                        conteudo = EXCLUDED.conteudo,
+                        embedding = EXCLUDED.embedding
+                    """,
+                    linhas_sql,
+                    template="(%s, %s, %s, %s, %s::vector)",
+                )
+            conn.commit()
 
     return {
         "blocos": contador,
